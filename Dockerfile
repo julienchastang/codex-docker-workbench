@@ -5,6 +5,7 @@ WORKDIR /workspace
 ENV GOSU_VERSION=1.20
 ENV GOSU_URL=https://github.com/tianon/gosu/releases/download/${GOSU_VERSION}/gosu
 ARG EMACS_VERSION=31.1
+ARG TREE_SITTER_VERSION=0.27.2
 ARG DIRENV_VERSION=2.37.1
 ARG GITLEAKS_VERSION=8.30.1
 ENV HOME=/home/codex
@@ -99,21 +100,36 @@ RUN set -eu; \
 
 RUN dnf -y install \
       gcc \
+      gcc-c++ \
+      pkgconf-pkg-config \
       ncurses-devel \
       gnutls-devel \
       libxml2-devel \
       jansson-devel \
       xz && \
+    curl -fsSL -o tree-sitter.tar.gz \
+      "https://github.com/tree-sitter/tree-sitter/archive/refs/tags/v${TREE_SITTER_VERSION}.tar.gz" && \
+    tar -xzf tree-sitter.tar.gz && \
+    make -C "tree-sitter-${TREE_SITTER_VERSION}" -j"$(nproc)" && \
+    make -C "tree-sitter-${TREE_SITTER_VERSION}" install && \
+    echo /usr/local/lib > /etc/ld.so.conf.d/tree-sitter.conf && \
+    ldconfig && \
+    PKG_CONFIG_PATH=/usr/local/lib/pkgconfig \
+      pkg-config --exact-version="${TREE_SITTER_VERSION}" tree-sitter && \
+    rm -rf "tree-sitter-${TREE_SITTER_VERSION}" tree-sitter.tar.gz && \
     curl -fsSLO "https://ftp.gnu.org/gnu/emacs/emacs-${EMACS_VERSION}.tar.xz" && \
     tar -xf "emacs-${EMACS_VERSION}.tar.xz" && \
     cd "emacs-${EMACS_VERSION}" && \
-    ./configure --without-x --without-native-compilation && \
+    PKG_CONFIG_PATH=/usr/local/lib/pkgconfig \
+      ./configure --without-x --without-native-compilation --with-tree-sitter && \
     make -j"$(nproc)" && \
     make install && \
     cd .. && \
     rm -rf "emacs-${EMACS_VERSION}" "emacs-${EMACS_VERSION}.tar.xz" && \
-    dnf -y remove gcc ncurses-devel gnutls-devel libxml2-devel jansson-devel xz && \
-    dnf -y clean all && rm -rf /var/cache/dnf
+    dnf -y remove ncurses-devel gnutls-devel libxml2-devel jansson-devel xz && \
+    dnf -y clean all && rm -rf /var/cache/dnf && \
+    /usr/local/bin/emacs -Q --batch --eval \
+      '(unless (treesit-available-p) (error "Tree-sitter support is unavailable"))'
 
 RUN curl -fsSL https://rpm.nodesource.com/setup_22.x | bash - && \
     dnf -y install nodejs && \

@@ -59,6 +59,7 @@ RUN dnf -y config-manager --set-enabled crb && \
 
 RUN dnf -y install \
       ripgrep \
+      nushell \
       fd-find \
       tree \
       jq \
